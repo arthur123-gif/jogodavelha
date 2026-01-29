@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Jogo da Velha</title>
+    <style>
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #5c4acb;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            color: #fff;
+        }
+
+        .container {
+            background: #6d57e0;
+            padding: 20px 30px;
+            border-radius: 18px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.35);
+            text-align: center;
+            width: 320px;
+        }
+
+        h1 {
+            margin: 0 0 15px;
+            font-size: 22px;
+        }
+
+        .botoes-modo {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 15px;
+        }
+
+        .botoes-modo button {
+            flex: 1;
+            border: none;
+            padding: 8px;
+            border-radius: 8px;
+            background: #7b65ff;
+            color: #fff;
+            cursor: pointer;
+            font-size: 13px;
+        }
+
+        .botoes-modo button.ativo {
+            background: #fff;
+            color: #5c4acb;
+        }
+
+        .tabuleiro {
+            display: grid;
+            grid-template-columns: repeat(3, 80px);
+            gap: 8px;
+            justify-content: center;
+            margin: 10px 0 15px;
+        }
+
+        .casa {
+            width: 80px;
+            height: 80px;
+            background: #826df8;
+            border-radius: 10px;
+            font-size: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            border: 2px solid #b8aaff;
+        }
+
+        .casa.x { color: #ff7c7c; }
+        .casa.o { color: #6fffe0; }
+
+        #status {
+            min-height: 20px;
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+
+        #novoJogo {
+            border: none;
+            padding: 8px 16px;
+            border-radius: 8px;
+            background: #fff;
+            color: #5c4acb;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 13px;
+            display: none;
+        }
+
+        #sala {
+            margin-top: 6px;
+            font-size: 12px;
+            opacity: 0.9;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>Jogo da Velha</h1>
+
+    <div class="botoes-modo">
+        <button id="btnIa" class="ativo">vs Computador</button>
+        <button id="btnMulti">Multiplayer</button>
+    </div>
+
+    <div id="tabuleiro" class="tabuleiro"></div>
+
+    <div id="status"></div>
+    <button id="novoJogo">Novo jogo</button>
+    <div id="sala" style="display:none;"></div>
+</div>
+
+<script>
+    const tabuleiroEl = document.getElementById('tabuleiro');
+    const statusEl    = document.getElementById('status');
+    const novoJogoBtn = document.getElementById('novoJogo');
+    const salaEl      = document.getElementById('sala');
+    const btnIa       = document.getElementById('btnIa');
+    const btnMulti    = document.getElementById('btnMulti');
+
+    let dificuldade = 'facil'; // facil, medio, dificil, impossivel
+
+    const select = document.createElement('select');
+    select.style.marginBottom = '8px';
+    ['fácil','médio','difícil','impossível'].forEach((nome,i)=>{
+        const opt = document.createElement('option');
+        opt.value = ['facil','medio','dificil','impossivel'][i];
+        opt.textContent = 'Modo ' + nome;
+        select.appendChild(opt);
+    });
+    document.querySelector('.container').insertBefore(select, tabuleiroEl);
+
+    let casas   = Array(9).fill('');
+    let jogador = 'X';
+    let modo    = 'ia';
+    let ativo   = true;
+    let idSala  = '';
+
+    const vitorias = [
+        [0,1,2],[3,4,5],[6,7,8],
+        [0,3,6],[1,4,7],[2,5,8],
+        [0,4,8],[2,4,6]
+    ];
+
+    select.onchange = () => {
+        dificuldade = select.value;
+        resetar();
+    };
+
+    function montarTabuleiro() {
+        tabuleiroEl.innerHTML = '';
+        casas.forEach((_, i) => {
+            const div = document.createElement('div');
+            div.className = 'casa';
+            div.dataset.index = i;
+            div.addEventListener('click', () => jogar(i));
+            tabuleiroEl.appendChild(div);
+        });
+    }
+
+    function atualizarTela() {
+        document.querySelectorAll('.casa').forEach((casaEl, i) => {
+            casaEl.textContent = casas[i];
+            casaEl.classList.remove('x', 'o');
+            if (casas[i] === 'X') casaEl.classList.add('x');
+            if (casas[i] === 'O') casaEl.classList.add('o');
+        });
+    }
+
+    function resultadoAtual(tab) {
+        for (const [a,b,c] of vitorias) {
+            if (tab[a] && tab[a] === tab[b] && tab[a] === tab[c]) {
+                return tab[a];
+            }
+        }
+        if (tab.every(c => c !== '')) return 'velha';
+        return null;
+    }
+
+    function jogar(index) {
+        if (!ativo || casas[index] || (modo === 'multi' && jogador !== 'X')) return;
+
+        casas[index] = jogador;
+        atualizarTela();
+
+        const r = resultadoAtual(casas);
+        if (r) {
+            fim(r);
+            return;
+        }
+
+        jogador = jogador === 'X' ? 'O' : 'X';
+        statusEl.textContent = modo === 'ia'
+            ? (jogador === 'X' ? 'Sua vez (X)' : 'Vez do computador')
+            : 'Vez do jogador ' + jogador;
+
+        if (modo === 'ia' && jogador === 'O') {
+            setTimeout(jogadaComputador, 350);
+        } else if (modo === 'multi') {
+            localStorage.setItem('velha_move', JSON.stringify({ sala: idSala, index, jog: 'X' }));
+        }
+    }
+
+    function jogadaComputador() {
+        let pos;
+
+        if (dificuldade === 'facil') {
+            pos = movimentoPorDificuldade(0.1);
+        } else if (dificuldade === 'medio') {
+            pos = movimentoPorDificuldade(0.5);
+        } else if (dificuldade === 'dificil') {
+            pos = movimentoPorDificuldade(0.8);
+        } else {
+            pos = melhorMovimentoMinimax();
+        }
+
+        if (pos >= 0) {
+            casas[pos] = 'O';
+            atualizarTela();
+        }
+
+        const r = resultadoAtual(casas);
+        if (r) {
+            fim(r);
+        } else {
+            jogador = 'X';
+            statusEl.textContent = 'Sua vez (X)';
+        }
+    }
+
+    function movimentoPorDificuldade(probMelhor) {
+        if (Math.random() < probMelhor) {
+            return melhorMovimentoMinimax();
+        }
+        const vazias = casas.map((c,i)=>c===''?i:null).filter(i=>i!==null);
+        return vazias[Math.floor(Math.random()*vazias.length)];
+    }
+
+    function melhorMovimentoMinimax() {
+        let melhorScore = -Infinity;
+        let movimento   = -1;
+        for (let i = 0; i < 9; i++) {
+            if (casas[i] === '') {
+                casas[i] = 'O';
+                let score = minimax(casas, 0, false);
+                casas[i] = '';
+                if (score > melhorScore) {
+                    melhorScore = score;
+                    movimento   = i;
+                }
+            }
+        }
+        return movimento;
+    }
+
+    function minimax(tab, profundidade, maximizando) {
+        const r = resultadoAtual(tab);
+        if (r === 'O')   return 10 - profundidade;
+        if (r === 'X')   return profundidade - 10;
+        if (r === 'velha') return 0;
+
+        if (maximizando) {
+            let melhor = -Infinity;
+            for (let i = 0; i < 9; i++) {
+                if (tab[i] === '') {
+                    tab[i] = 'O';
+                    melhor = Math.max(melhor, minimax(tab, profundidade + 1, false));
+                    tab[i] = '';
+                }
+            }
+            return melhor;
+        } else {
+            let melhor = Infinity;
+            for (let i = 0; i < 9; i++) {
+                if (tab[i] === '') {
+                    tab[i] = 'X';
+                    melhor = Math.min(melhor, minimax(tab, profundidade + 1, true));
+                    tab[i] = '';
+                }
+            }
+            return melhor;
+        }
+    }
+
+    function fim(resultado) {
+        ativo = false;
+        if (resultado === 'velha') {
+            statusEl.textContent = 'Deu velha (empate)!';
+        } else {
+            statusEl.textContent = 'Jogador ' + resultado + ' venceu!';
+        }
+        novoJogoBtn.style.display = 'inline-block';
+    }
+
+    function resetar() {
+        casas   = Array(9).fill('');
+        jogador = 'X';
+        ativo   = true;
+        montarTabuleiro();
+        atualizarTela();
+        novoJogoBtn.style.display = 'none';
+        statusEl.textContent = modo === 'ia' ? 'Sua vez (X)' : 'Vez do jogador X';
+    }
+
+    btnIa.onclick = () => {
+        modo = 'ia';
+        btnIa.classList.add('ativo');
+        btnMulti.classList.remove('ativo');
+        salaEl.style.display = 'none';
+        resetar();
+    };
+
+    btnMulti.onclick = () => {
+        modo = 'multi';
+        btnMulti.classList.add('ativo');
+        btnIa.classList.remove('ativo');
+        idSala = prompt('Digite o nome da sala:') || 'sala_' + Date.now();
+        salaEl.textContent = 'Sala: ' + idSala;
+        salaEl.style.display = 'block';
+        resetar();
+    };
+
+    novoJogoBtn.onclick = resetar;
+
+    window.addEventListener('storage', (e) => {
+        if (e.key === 'velha_move') {
+            const { sala, index, jog } = JSON.parse(e.newValue);
+            if (sala === idSala && jog !== jogador && casas[index] === '') {
+                casas[index] = jog;
+                atualizarTela();
+                const r = resultadoAtual(casas);
+                if (r) {
+                    fim(r);
+                } else {
+                    jogador = 'X';
+                    statusEl.textContent = 'Sua vez (X)';
+                }
+            }
+        }
+    });
+
+    montarTabuleiro();
+    statusEl.textContent = 'Sua vez (X)';
+</script>
+</body>
+</html>
